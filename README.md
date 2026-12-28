@@ -2,13 +2,15 @@
 
 **一栋房子代表一个项目，一个小人代表一条 Codex 主对话。** 同一个项目开三条对话，门前就有三位小伙伴。继续追问时，原来的小人会开始下一轮工作。
 
+**[下载 v0.2.0 试用包](https://github.com/helloworld856/AgentTown/releases/download/v0.2.0/AgentTown-v0.2.0.zip)** · [版本说明](https://github.com/helloworld856/AgentTown/releases/tag/v0.2.0) · [使用指南](#在小镇里看进度)
+
 ![三个项目、六个任务的像素地图示例](docs/town.png)
 
 *图中使用合成任务演示不同状态。运行时小镇只显示你本机的记录。*
 
 ## 启动
 
-需要 Node.js 20 或更高版本，以及本地保存会话记录的 Codex。无需安装依赖或填写 API Key。
+需要 Node.js 20 或更高版本，以及本地保存会话记录的 Codex。下载并解压试用包，或克隆本仓库。无需安装依赖或填写 API Key。
 
 **Windows**　双击 [Start-Town.cmd](Start-Town.cmd) 查看所有项目。如果只想看几个项目，选中它们的文件夹，一起拖到启动脚本上。脚本会打开浏览器，默认端口被占用时会另选空闲端口。
 
