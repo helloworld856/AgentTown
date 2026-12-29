@@ -13,6 +13,15 @@
 <main id="leafpost">
   <header class="bar">
     <h1><img src="/leaf.svg" width="34" height="34" alt="">青芽镇 <span>AgentTown</span></h1>
+    <button type="button" id="reply-bell" aria-label="回复提醒" aria-haspopup="dialog" aria-controls="book" title="查看回复提醒">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 16 16" shape-rendering="crispEdges">
+        <path fill="#514134" d="M7 1h2v2h2v1h1v1h1v5h1v1h1v2h-5v2H6v-2H1v-2h1v-1h1V5h1V4h1V3h2z"/>
+        <path fill="#f7bb49" d="M6 4h4v1h1v1h1v5h1v1H3v-1h1V6h1V5h1zM7 13h2v1H7z"/>
+        <path fill="#ffefac" d="M6 5h2v1H6v3H5V6h1zM4 10h8v1H4z"/>
+        <path fill="#dc7937" d="M11 6h1v4h-1zM4 11h9v1H4z"/>
+      </svg>
+      <span>回复提醒</span><b id="reply-count" aria-hidden="true" hidden></b>
+    </button>
     <button type="button" id="signal" data-tone="quiet" aria-haspopup="dialog" aria-controls="book" title="查看全镇 Codex 任务">
       <i aria-hidden="true"></i><b id="state">正在连接</b><span id="counts">Codex</span>
       <svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="m1 1 5 5 5-5" stroke="currentColor" stroke-width="2" fill="none"/></svg>
@@ -57,6 +66,13 @@
     <div class="book-head">
       <h2 id="book-title">全镇任务</h2>
       <button type="button" class="close-book" aria-label="关闭任务册" autofocus>×</button>
+    </div>
+    <div class="reply-options" hidden>
+      <div>
+        <strong>桌面通知</strong>
+        <p id="reply-hint" role="status"></p>
+      </div>
+      <button type="button" id="notify-toggle" aria-label="开启桌面通知" aria-describedby="reply-hint">开启</button>
     </div>
     <div class="entries"></div>
   </dialog>

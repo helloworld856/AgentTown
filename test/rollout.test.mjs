@@ -123,6 +123,67 @@ test('a pending user question clears on its matching reply', () => {
   assert.equal(log.snapshot().state, 'working');
 });
 
+test('question time and sequence identify new requests without exposing their contents', () => {
+  const log = new TurnLog();
+  const ask = (n,id) => item(n,'function_call',{call_id:id,name:'request_user_input',arguments:'private-question'});
+  const answer = (n,id) => item(n,'function_call_output',{call_id:id,output:'private-answer'});
+  log.record(started);
+  log.record(ask(1,'private-1'));
+  log.record(ask(2,'private-1'));
+  log.record(call);
+  log.record(event(3,'token_count'));
+  assert.equal(log.snapshot().questionAt,at+1000);
+  assert.equal(log.snapshot().questionNumber,1);
+  assert.doesNotMatch(JSON.stringify(log.snapshot()),/private/);
+  log.record(ask(4,'private-2'));
+  assert.equal(log.snapshot().questionNumber,2);
+  log.record(answer(5,'private-1'));
+  assert.equal(log.snapshot().questionAt,at+4000);
+  assert.equal(log.snapshot().questionNumber,2);
+  log.record(answer(6,'private-2'));
+  assert.equal(log.snapshot().state,'edit');
+  assert.equal(log.snapshot().questionAt,undefined);
+  log.record(ask(7,'private-3'));
+  assert.equal(log.snapshot().questionNumber,3);
+  log.record(completed);
+  assert.equal(log.snapshot().questionNumber,undefined);
+  log.record(event(10,'task_started',{turn_id:'next'}));
+  log.record(ask(11,'private-4'));
+  assert.equal(log.snapshot().questionNumber,1);
+  log.record(event(12,'turn_aborted'));
+  assert.equal(log.snapshot().questionAt,undefined);
+});
+
+test('an async question waits for a later user message, not the immediate tool acknowledgement', () => {
+  for (const reply of [item(6,'message',{role:'user'}),event(6,'user_message')]) {
+    const log = new TurnLog();
+    log.record(started);
+    log.record(item(1,'function_call',{call_id:'q',name:'request_user_input_async'}));
+    log.record(item(2,'function_call_output',{call_id:'q'}));
+    log.record(item(3,'message',{role:'assistant'}));
+    log.record(event(4,'user_message',{turn_id:'old'}));
+    assert.equal(log.snapshot().state,'question');
+    assert.equal(log.snapshot().questionAt,at+1000);
+    log.record(reply);
+    assert.equal(log.snapshot().state,'working');
+    log.record(item(7,'function_call',{call_id:'other',name:'request_user_input'}));
+    log.record(event(8,'user_message'));
+    assert.equal(log.snapshot().state,'question');
+  }
+});
+
+test('a second question answered between polls leaves the older reminder unchanged', () => {
+  const log = new TurnLog();
+  log.record(started);
+  log.record(item(1,'function_call',{call_id:'first',name:'request_user_input'}));
+  const first=log.snapshot();
+  log.record(item(2,'custom_tool_call',{call_id:'short',name:'request_user_input'}));
+  assert.equal(log.snapshot().questionNumber,2);
+  log.record(item(3,'custom_tool_call_output',{call_id:'short'}));
+  assert.equal(log.snapshot().questionNumber,first.questionNumber);
+  assert.equal(log.snapshot().questionAt,first.questionAt);
+});
+
 test('incremental reads handle split UTF-8, damaged records and truncation', async t => {
   const {file} = await fixture(t);
   const reader = new RolloutReader(file);
@@ -251,7 +312,7 @@ test('local-only HTTP handler rejects foreign origins, writes and non-public pat
   assert.equal((await request(api, guard, 'POST')).status, 405);
   assert.equal((await request('/../lib/rollout.mjs')).status, 404);
   assert.deepEqual(JSON.parse((await request(api, guard)).body), {state:'idle'});
-  for (const file of ['/', '/town.css', '/town.js', '/codex.js', '/neighborhood.js', '/aliases.js', '/pencil.svg', '/leaf.svg']) {
+  for (const file of ['/', '/town.css', '/town.js', '/codex.js', '/neighborhood.js', '/aliases.js', '/reminders.js', '/pencil.svg', '/leaf.svg']) {
     assert.equal((await request(file)).status, 200);
   }
 });

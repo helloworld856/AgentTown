@@ -30,6 +30,7 @@ export function presentation(data, now = Date.now()) {
   const scope = data.scope === 'thread' ? '当前对话' : '当前项目';
   const clockEnd = data.endedAt || (state === 'stale' ? data.updatedAt : now);
   const timer = data.startedAt && clockEnd ? duration(clockEnd - data.startedAt) : '';
+  const wait = state === 'question' ? duration(now - (data.questionAt ?? data.startedAt ?? now)) : '';
   const hint = {
     connecting: '正在连接本机的 Codex。',
     missing: data.scope === 'thread' ? '还没找到这条对话的本地记录。请核对会话 ID，我会继续查找。' :
@@ -48,7 +49,7 @@ export function presentation(data, now = Date.now()) {
     clock(item.at) + '　' + names[item.state] + '　' + duration(item.duration) + '　' + item.tools + ' 次工具调用'
   );
   return {
-    state, label, tone, timer, busy, ready, start: data.startedAt || null,
+    state, label, tone, timer, wait, busy, ready, start: data.startedAt || null,
     bot: {
       name: 'Codex · ' + scope + (data.turn ? ' · 第 ' + data.turn + ' 轮' : '') + ' · 只读',
       say: details

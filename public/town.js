@@ -1,5 +1,6 @@
 import { presentation, watchCodex } from './codex.js';
 import { aliasEditor } from './aliases.js';
+import { replyReminders } from './reminders.js';
 import { Neighborhood, directory } from './neighborhood.js';
 
 let live = presentation({state:'connecting'});
@@ -860,6 +861,9 @@ const plateLayer=get('.nameplates'),streets=get('.streets'),pageText=get('.page'
 const book=get('#book'),editor=get('#alias-editor'),rename=get('.rename');
 const aliases=aliasEditor(editor,portrait,()=>applyStatus(data));
 const ledger=directory(town,book,portrait,openTask,aliases.open);
+const reminders=replyReminders(root,()=>{
+  if(!editor.open)showBook('replies')
+});
 function showBook(mode){
   if(dialogue)dismiss();
   if(stage==='town'&&path.length){
@@ -1284,6 +1288,7 @@ function applyStatus(next){
     notice.textContent=summary+'，'+status
   }
   if(dialogue)update();
+  reminders.update(next,town.waiting);
   ledger.render(data)
 }
 window.addEventListener('resize',()=>applyStatus(data));

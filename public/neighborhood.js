@@ -7,6 +7,7 @@ const numbered = n => String(n).padStart(2,'0');
 export class Neighborhood {
   houses = [];
   members = new Map();
+  waiting = [];
   selected = null;
   capacity = 3;
   page = 0;
@@ -33,6 +34,8 @@ export class Neighborhood {
       return {key,name,residents};
     });
     this.members = members;
+    this.waiting = [...members.values()].filter(r => r.state === 'question')
+      .sort((a,b) => (a.questionAt ?? a.startedAt) - (b.questionAt ?? b.startedAt));
     if (!this.current) this.selected = members.has(data.key) ? data.key : members.keys().next().value;
     const position = p => order.get(p.key) ?? (!order.size && p.key === this.current?.house ? -1 : order.size);
     this.houses = houses.sort((a,b) => position(a) - position(b));
@@ -65,7 +68,7 @@ export class Neighborhood {
   summary(data) {
     const list = [...this.members.values()];
     const busy = list.filter(t => t.view.busy).length;
-    const ask = list.filter(t => t.state === 'question').length;
+    const ask = this.waiting.length;
     const done = list.filter(t => t.view.ready).length;
     const failed = list.filter(t => t.state === 'failed').length;
     const status = data.partial ? '部分未读' : data.indexing ? '载入中' :
@@ -91,6 +94,7 @@ export function directory(town, dialog, portrait, choose, editAlias) {
   const fields = new Map();
   const title = dialog.querySelector('h2');
   const content = dialog.querySelector('.entries');
+  const options = dialog.querySelector('.reply-options');
   const close = dialog.querySelector('.close-book');
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', e => {
@@ -98,17 +102,20 @@ export function directory(town, dialog, portrait, choose, editAlias) {
   });
   function render(data) {
     if (!dialog.open) return;
-    const all = mode === 'all', mail = mode === 'post';
+    const all = mode === 'all', mail = mode === 'post', replies = mode === 'replies';
     const houses = all || mail ? town.houses : town.houses.filter(p => p.key === mode);
-    const heading = all ? '全镇任务' : mail ? '小镇邮筒 · 最近任务' : houses[0]?.name || '项目已离开';
+    const heading = replies ? '回复提醒' : all ? '全镇任务' : mail ? '小镇邮筒 · 最近任务' : houses[0]?.name || '项目已离开';
+    options.hidden = !replies;
     if (title.textContent !== heading) title.textContent = heading;
+    const elapsed = view => replies ? '已等 ' + view.wait : view.timer;
     const key = JSON.stringify([mode, town.members.size ? null : data.state, data.partial, data.indexing,
+      replies ? town.waiting.map(r => [r.key, r.aliasKey, r.project, r.title, r.alias, r.turn, r.questionAt]) :
       houses.map(h => [h.key, h.name, h.residents.map(r =>
         [r.key, r.aliasKey, r.alias, r.turn, r.startedAt, mail ? r.endedAt : null])])]);
     if (key === signature) {
       for (const [id, {timer,label}] of fields) {
         const view = town.members.get(id).view;
-        if (timer.textContent !== view.timer) timer.textContent = view.timer;
+        if (timer.textContent !== elapsed(view)) timer.textContent = elapsed(view);
         if (label.textContent !== view.label) {
           label.textContent = view.label;
           label.dataset.tone = view.tone;
@@ -127,19 +134,19 @@ export function directory(town, dialog, portrait, choose, editAlias) {
       portrait(pic,r);
       const description = node('span','identity');
       const state = recent ? presentation({state:recent.state}) : r.view;
-      const date = new Date(recent?.at ?? r.startedAt);
+      const date = new Date(recent?.at ?? (replies ? r.questionAt : null) ?? r.startedAt);
       const when = date.toDateString() === new Date().toDateString() ? '' :
         (date.getMonth()+1) + '月' + date.getDate() + '日 ';
       const at = when + date.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
       const count = recent?.turn ?? r.turn;
-      const main = node('strong','',(recent ? r.project + ' · ' : '') + (r.alias || r.title));
+      const main = node('strong','',(recent || replies ? r.project + ' · ' : '') + (r.alias || r.title));
       if (r.alias) main.append(node('span','task-number',r.title));
-      const sub = '第 ' + count + ' 轮 · ' + at + (recent?' 结束':' 开始');
+      const sub = '第 ' + count + ' 轮 · ' + at + (recent?' 结束':replies?' 提问':' 开始');
       description.append(main,node('small','',sub));
       const status = node('span','result');
       const label = node('b','',state.label);
       label.dataset.tone = state.tone;
-      const timer = node('time','',recent ? recent.tools+' 次工具调用' : state.timer);
+      const timer = node('time','',recent ? recent.tools+' 次工具调用' : elapsed(state));
       if (!recent) {
         row.type='button';
         fields.set(r.key,{timer,label});
@@ -151,7 +158,7 @@ export function directory(town, dialog, portrait, choose, editAlias) {
       }
       status.append(label,timer);
       row.append(pic,description,status);
-      if (recent || !r.aliasKey) {
+      if (recent || replies || !r.aliasKey) {
         rows.append(row);
         return;
       }
@@ -169,8 +176,14 @@ export function directory(town, dialog, portrait, choose, editAlias) {
     };
     if (data.partial || data.indexing)
       rows.append(node('p','empty',data.partial?'部分会话暂时无法读取，正在重试。':'正在读取其余会话。'));
-    if (!town.members.size) rows.append(node('p','empty',presentation(data).bot.say));
-    else if (mail) {
+    if (replies && town.waiting.length) {
+      rows.append(node('h3','',town.waiting.length + ' 个任务等你回复'));
+      for (const r of town.waiting) addTask(r);
+      rows.append(node('p','reply-tip','点任务定位小人，请回到 Codex 回复。'));
+    } else if (!town.members.size) rows.append(node('p','empty',presentation(data).bot.say));
+    else if (replies) {
+      if (!data.indexing && !data.partial) rows.append(node('p','empty','目前没有任务等你回复。'));
+    } else if (mail) {
       const recent = [...town.members.values()].flatMap(r => r.recent.map(item => ({r,item})))
         .sort((a,b) => b.item.at - a.item.at).slice(0,12);
       if (!recent.length) rows.append(node('p','empty','第一轮还没有结束。'));
@@ -192,6 +205,7 @@ export function directory(town, dialog, portrait, choose, editAlias) {
   }
   function open(id,data) {
     mode = id;
+    close.setAttribute('aria-label',mode === 'replies' ? '关闭回复提醒' : '关闭任务册');
     signature = '';
     if (!dialog.open) dialog.showModal();
     content.scrollTop = 0;

@@ -31,7 +31,7 @@ test('busy courtyards keep each task accessible and membership stays stable acro
 // Drive the actual browser module with a small DOM, a manual animation clock
 // and a simulated local endpoint. No session files, network, or real timers.
 let instance = 0;
-async function openTown(t, saved = new Map()) {
+async function openTown(t, saved = new Map(), browser = {}) {
   const nodes = new Map();
   const doc = {
     getElementById: () => ({querySelector: element}), addEventListener() {},
@@ -62,12 +62,16 @@ async function openTown(t, saved = new Map()) {
   }
   let frame, poll, ms = 0, response = {state:'missing'};
   const win = {
+    ...browser,
     localStorage: {
       getItem: key => saved.get(key) ?? null,
       setItem: (key,value) => saved.set(key,value),
       removeItem: key => saved.delete(key)
     },
-    addEventListener(type, fn) { this[type] = fn; },
+    addEventListener(type, fn) {
+      const previous = this[type];
+      this[type] = previous ? event => { previous(event); fn(event); } : fn;
+    },
     setTimeout(fn) { poll = fn; },
     clearTimeout() {}
   };
@@ -346,4 +350,207 @@ test('alias validation and storage failures preserve the draft and existing name
   assert.match(el('.speaker').textContent,/修桥/);
   win.storage({key:null});
   assert.match(el('.speaker').textContent,/松林 · 任务 01/);
+});
+
+const pending = (n, questionNumber=1) => ({
+  ...taskFor(n,'task-'+n), state:'question', endedAt:null, recent:[],
+  questionAt:Date.now()-n*60_000, questionNumber
+});
+
+function notifications(permission = 'default') {
+  const sent = [];
+  let requests=0, focuses=0;
+  class Notification {
+    static permission = permission;
+    static async requestPermission() {
+      requests++;
+      return this.permission = 'granted';
+    }
+    constructor(title,options) {
+      this.title=title;
+      this.options=options;
+      sent.push(this);
+    }
+    close() { this.closed=true; this.onclose?.(); }
+  }
+  return {browser:{Notification,focus(){focuses++;}},sent,
+    get requests(){return requests;},get focuses(){return focuses;}};
+}
+
+test('the bell lists only unanswered tasks, oldest first, and locates a named task across streets', async t => {
+  const {el,send} = await openTown(t,new Map([['agenttown.alias.v1.task-4','修风车']]));
+  const data={key:'t1',projects:[1,2,3,4].map(n=>({
+    key:'p'+n,name:'花园'+n,tasks:[n===1||n===4 ? pending(n) : taskFor(n,'task-'+n)]
+  }))};
+  await send(data);
+  const bell=el('#reply-bell'), badge=el('#reply-count'), options=el('.reply-options');
+  const rows=()=>el('.entries').children.filter(e=>e.className==='resident');
+  assert.equal(badge.hidden,false);
+  assert.equal(badge.textContent,'2');
+  bell.click();
+  assert.equal(options.hidden,false);
+  assert.equal(el('#notify-toggle').disabled,true);
+  assert.match(el('#reply-hint').textContent,/不支持/);
+  assert.equal(rows().length,2);
+  assert.equal(rows()[0].children[1].children[0].textContent,'花园4 · 修风车');
+  assert.match(rows()[0].children[1].children[1].textContent,/提问/);
+  assert.match(rows()[0].children[2].children[1].textContent,/已等 04:0/);
+  rows()[0].click();
+  assert.equal(el('#book').open,false);
+  assert.equal(el('.page').textContent,'2 / 2');
+  assert.match(el('.speaker').textContent,/修风车/);
+  assert.match(el('.line').textContent,/回到 Codex/);
+  assert.equal(el('.ticket').hidden,true);
+  bell.click();
+  data.projects[3].tasks[0].state='working';
+  await send(data);
+  assert.equal(rows().length,1);
+  data.projects[0].tasks[0].state='interrupted';
+  await send(data);
+  assert.equal(rows().length,0);
+  assert.equal(badge.hidden,true);
+  assert.match(el('.entries').children[0].textContent,/目前没有任务等你回复/);
+  await send(null);
+  assert.match(el('.entries').children[0].textContent,/断开/);
+  el('.close-book').click();
+  el('#signal').click();
+  assert.equal(options.hidden,true);
+});
+
+test('desktop reminders are opt-in, grouped, private and not replayed on reconnect', async t => {
+  const n=notifications(), saved=new Map([['agenttown.alias.v1.task-1','私密别名']]);
+  const {el,send,doc,win} = await openTown(t,saved,n.browser);
+  const toggle=el('#notify-toggle');
+  doc.hidden=true;
+  await send(townWith(taskFor(1,'task-1')));
+  await send(townWith(pending(1)));
+  assert.equal(n.requests,0);
+  assert.equal(n.sent.length,0);
+  el('#reply-bell').click();
+  await toggle.click();
+  assert.equal(n.requests,1);
+  assert.equal(toggle.textContent,'关闭');
+  assert.equal(saved.get('agenttown.replies.desktop.v1'),'on');
+  el('.close-book').click();
+  await send(townWith(pending(1)));
+  assert.equal(n.sent.length,0);
+  const newer=townWith(pending(1,2),pending(2));
+  await send(newer);
+  assert.equal(n.sent.length,1);
+  assert.match(n.sent[0].options.body,/2 个任务/);
+  assert.doesNotMatch(JSON.stringify(n.sent),/松林|私密别名|task-1|task-2|t1/);
+  newer.projects[0].tasks[0].tools++;
+  newer.projects[0].tasks[0].updatedAt=Date.now();
+  win.resize();
+  await send(newer);
+  assert.equal(n.sent.length,1);
+  assert.equal(el('#book').open,false);
+  n.sent[0].onclick();
+  assert.equal(n.focuses,1);
+  assert.equal(el('#book').open,true);
+  assert.equal(el('h2').textContent,'回复提醒');
+  assert.equal(n.sent[0].closed,true);
+  el('.close-book').click();
+  await send(townWith(pending(1,1),pending(2)));
+  assert.equal(n.sent.length,1);
+  await send(null);
+  await send(newer);
+  assert.equal(n.sent.length,1);
+  const third = pending(1,3);
+  await send(townWith(third));
+  assert.equal(n.sent.length,2);
+  await send(townWith(taskFor(1,'task-1')));
+  assert.equal(n.sent[1].closed,true);
+  n.sent[1].onclick();
+  assert.equal(el('#book').open,false);
+  doc.hidden=false;
+  await send(townWith(pending(1,4)));
+  doc.hidden=true;
+  await send(townWith(pending(1,4)));
+  assert.equal(n.sent.length,2);
+  await toggle.click();
+  assert.equal(saved.has('agenttown.replies.desktop.v1'),false);
+  await send(townWith(pending(1,5)));
+  assert.equal(n.sent.length,2);
+});
+
+test('startup scans and other tabs do not replay reminders or overwrite alias drafts', async t => {
+  const n=notifications('granted');
+  const pref='agenttown.replies.desktop.v1';
+  let channel;
+  n.browser.BroadcastChannel=class {
+    constructor(){channel=this;}
+    postMessage(keys){this.keys=keys;}
+  };
+  const {el,send,doc,win}=await openTown(t,new Map([[pref,'on']]),n.browser);
+  doc.hidden=true;
+  await send({...townWith(pending(1)),indexing:true});
+  await send(townWith(pending(1),pending(2)));
+  assert.equal(n.sent.length,0);
+  assert.equal(n.requests,0);
+  el('#signal').click();
+  el('.entries').children[1].children[1].click();
+  el('input').value='未保存';
+  const changed={...pending(1),turn:2,startedAt:3000};
+  await send(townWith(changed));
+  assert.equal(n.sent.length,1);
+  assert.equal(channel.keys.length,1);
+  n.sent[0].onclick();
+  assert.equal(el('#alias-editor').open,true);
+  assert.equal(el('input').value,'未保存');
+  el('.cancel-alias').click();
+  channel.onmessage({data:[['task-2/1000/1',2]]});
+  await send(townWith(pending(2,2)));
+  assert.equal(n.sent.length,1);
+  win.storage({key:pref,newValue:null});
+  assert.equal(el('#notify-toggle').textContent,'开启');
+  await send(townWith(pending(2,3)));
+  assert.equal(n.sent.length,1);
+});
+
+test('denied permission and notification failures keep in-town reminders usable', async t => {
+  const n=notifications('denied');
+  const {el,send,doc,win}=await openTown(t,new Map(),n.browser);
+  doc.hidden=true;
+  await send(townWith(pending(1)));
+  el('#reply-bell').click();
+  const toggle=el('#notify-toggle');
+  assert.equal(toggle.disabled,true);
+  assert.match(el('#reply-hint').textContent,/阻止/);
+  await toggle.click();
+  assert.equal(n.requests,0);
+  win.Notification.permission='granted';
+  await send(townWith(pending(1)));
+  assert.equal(toggle.disabled,false);
+  await toggle.click();
+  assert.equal(n.requests,0);
+  await send(townWith(pending(1,2)));
+  n.sent[0].onerror();
+  assert.equal(toggle.textContent,'开启');
+  assert.match(el('#reply-hint').textContent,/发送失败/);
+  assert.equal(el('#reply-count').textContent,'1');
+  assert.equal(el('.entries').children[1].dataset.task,'t1');
+});
+
+test('a dismissed permission prompt and disabled storage do not break the bell', async t => {
+  const n=notifications();
+  const {el,send,doc,win}=await openTown(t,new Map(),n.browser);
+  const toggle=el('#notify-toggle');
+  doc.hidden=true;
+  await send(townWith(taskFor(1,'task-1')));
+  el('#reply-bell').click();
+  win.Notification.requestPermission=async()=> 'default';
+  await toggle.click();
+  assert.match(el('#reply-hint').textContent,/未开启/);
+  await send(townWith(pending(1)));
+  assert.equal(n.sent.length,0);
+  assert.equal(el('#reply-count').textContent,'1');
+  win.Notification.permission='granted';
+  Object.defineProperty(win,'localStorage',{get(){throw new Error('disabled');}});
+  await toggle.click();
+  assert.match(el('#reply-hint').textContent,/当前页面/);
+  await send(townWith(pending(1,2)));
+  assert.equal(n.sent.length,1);
+  await toggle.click();
+  assert.equal(n.sent[0].closed,true);
 });
