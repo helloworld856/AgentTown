@@ -1,6 +1,6 @@
 {
   "name": "agenttown-leafpost",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "青芽镇 · A read-only pixel town for local Codex sessions",
