@@ -251,8 +251,36 @@ test('local-only HTTP handler rejects foreign origins, writes and non-public pat
   assert.equal((await request(api, guard, 'POST')).status, 405);
   assert.equal((await request('/../lib/rollout.mjs')).status, 404);
   assert.deepEqual(JSON.parse((await request(api, guard)).body), {state:'idle'});
-  for (const file of ['/', '/town.css', '/town.js', '/codex.js', '/neighborhood.js', '/leaf.svg']) {
+  for (const file of ['/', '/town.css', '/town.js', '/codex.js', '/neighborhood.js', '/aliases.js', '/pencil.svg', '/leaf.svg']) {
     assert.equal((await request(file)).status, 200);
+  }
+});
+
+test('alias keys follow a conversation across turns, renumbering and scope changes', async t => {
+  const {home, project, file} = await fixture(t);
+  const meta = row({type:'session_meta', payload:{cwd:project}});
+  await writeFile(file, meta + row(started) + row(completed));
+  const feed = new CodexFeed({home, project});
+  const original = (await feed.read()).projects[0].tasks[0];
+  assert.match(original.aliasKey, /^[A-Za-z0-9_-]{22}$/);
+  await appendFile(file, row(event(12, 'task_started', {turn_id:'next'})));
+  const resumed = (await feed.read()).projects[0].tasks[0];
+  assert.equal(resumed.turn, 2);
+  assert.equal(resumed.aliasKey, original.aliasKey);
+
+  // A newer file sorts first, taking the original task's old number and key.
+  const other = id.replace('1111', 'ffff');
+  await writeFile(file.replace(id,other), meta + row(started));
+  const result = await new CodexFeed({home}).read();
+  const [newer, older] = result.projects[0].tasks;
+  assert.equal(newer.key, original.key);
+  assert.equal(newer.number, original.number);
+  assert.notEqual(newer.aliasKey, original.aliasKey);
+  assert.equal(older.aliasKey, original.aliasKey);
+  const pinned = await new CodexFeed({home, thread:id}).read();
+  assert.equal(pinned.projects[0].tasks[0].aliasKey, original.aliasKey);
+  for (const secret of [id, other, 'leafpost-test-', 'private-']) {
+    assert.ok(!JSON.stringify(result).includes(secret));
   }
 });
 

@@ -1,5 +1,5 @@
 import { presentation, watchCodex } from './codex.js';
-
+import { aliasEditor } from './aliases.js';
 import { Neighborhood, directory } from './neighborhood.js';
 
 let live = presentation({state:'connecting'});
@@ -857,8 +857,9 @@ const contacts={
   sign:{x:137,y:105,go:[144,116],name:'路牌',say:'点门牌看项目，点门前的小人看任务。需要你回复时，小人头顶会冒出问号。'}
 };
 const plateLayer=get('.nameplates'),streets=get('.streets'),pageText=get('.page');
-const book=get('#book');
-const ledger=directory(town,book,portrait,openTask);
+const book=get('#book'),editor=get('#alias-editor'),rename=get('.rename');
+const aliases=aliasEditor(editor,portrait,()=>applyStatus(data));
+const ledger=directory(town,book,portrait,openTask,aliases.open);
 function showBook(mode){
   if(dialogue)dismiss();
   if(stage==='town'&&path.length){
@@ -1008,6 +1009,8 @@ function update(){
     const text=live[dialogue]||contacts[dialogue];
     if(nameEl.textContent!==text.name)nameEl.textContent=text.name;
     if(say.textContent!==text.say)say.textContent=text.say;
+    rename.hidden=dialogue!=='bot'||!town.current?.aliasKey;
+    if(!rename.hidden)rename.textContent=town.current.alias?'修改别名':'设置别名';
     paw.hidden=moon.hidden=dialogue!=='fox'||!live.ready;
     ticket.hidden=dialogue!=='bot'||!live.ready
   }
@@ -1222,8 +1225,9 @@ cmd.addEventListener('click',interact);
 paw.addEventListener('click',()=>choose('paw'));
 moon.addEventListener('click',()=>choose('moon'));
 leave.addEventListener('click',dismiss);
+rename.addEventListener('click',()=>aliases.open(town.current));
 window.addEventListener('keydown',e=>{
-  if(book.open)return;
+  if(book.open||editor.open)return;
   if(e.key==='Escape'&&dialogue){e.preventDefault();dismiss();return}
   if(stage!=='town'||dialogue||e.altKey||e.ctrlKey||e.metaKey)return;
   const d=keyMap[e.key]||keyMap[e.key.toLowerCase()];
@@ -1258,7 +1262,7 @@ function applyStatus(next){
   data=next;
   const prev=town.selected;
   const capacity=worldBtn.clientWidth && worldBtn.clientWidth<540 ? 2 : 3;
-  town.update(next,capacity);
+  town.update(next,capacity,aliases.get);
   const current=town.current?.view||presentation(town.members.size?{state:'idle'}:next);
   const changed=prev!==town.selected||live.state!==current.state||live.start!==current.start;
   const expire=changed&&(stage!=='town'||(live.ready&&(dialogue==='fox'||travelGoal==='fox'))||
@@ -1267,7 +1271,7 @@ function applyStatus(next){
   if(expire){
     const restore=document.activeElement===cmd||dialogue;
     resetTown();
-    if(restore&&!book.open)worldBtn.focus({preventScroll:true})
+    if(restore&&!book.open&&!editor.open)worldBtn.focus({preventScroll:true})
   }
   layout();
   if(travelGoal&&!contact(travelGoal)){clearTravel();update()}

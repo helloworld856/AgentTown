@@ -26,6 +26,7 @@
     <div class="talk" id="report" role="group" aria-label="对话" hidden>
       <div class="voice" id="message"><div class="speaker"></div><div class="line"></div></div>
       <div class="replies">
+        <button type="button" class="rename" aria-haspopup="dialog" aria-controls="alias-editor" hidden>设置别名</button>
         <button type="button" class="ticket yellow" hidden>去盖章</button>
         <button type="button" class="paw yellow" aria-describedby="message">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5h2v1h1v3H1zm3-3h3v4H4zm5 0h3v4H9zm4 3h2v4h-3V6h1zM6 7h4v1h1v2h2v4H9v-1H7v1H3v-4h2V8h1z"/></svg>猫爪
@@ -58,6 +59,29 @@
       <button type="button" class="close-book" aria-label="关闭任务册" autofocus>×</button>
     </div>
     <div class="entries"></div>
+  </dialog>
+  <dialog id="alias-editor" aria-labelledby="alias-title" aria-describedby="alias-hint">
+    <form method="dialog">
+      <div class="alias-head">
+        <canvas class="portrait" aria-hidden="true"></canvas>
+        <div>
+          <h2 id="alias-title"><label for="alias-input">任务别名</label></h2>
+          <div class="alias-task"></div>
+        </div>
+      </div>
+      <div class="alias-field">
+        <input id="alias-input" type="text" placeholder="给小人起个名字" maxlength="80" autocomplete="off"
+               spellcheck="false" aria-describedby="alias-hint alias-error" autofocus>
+        <span class="alias-count" aria-hidden="true"></span>
+      </div>
+      <p id="alias-hint">仅保存在当前浏览器，换端口后需重新设置。</p>
+      <p id="alias-error" class="alias-error" role="alert"></p>
+      <div class="alias-actions">
+        <button type="button" class="reset-alias" hidden>恢复编号</button>
+        <button type="button" class="cancel-alias">取消</button>
+        <button type="submit" class="save-alias">保存</button>
+      </div>
+    </form>
   </dialog>
   <noscript>请在浏览器中启用 JavaScript。</noscript>
 </main>

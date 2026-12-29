@@ -30,7 +30,8 @@ test('busy courtyards keep each task accessible and membership stays stable acro
 
 // Drive the actual browser module with a small DOM, a manual animation clock
 // and a simulated local endpoint. No session files, network, or real timers.
-async function openTown(t) {
+let instance = 0;
+async function openTown(t, saved = new Map()) {
   const nodes = new Map();
   const doc = {
     getElementById: () => ({querySelector: element}), addEventListener() {},
@@ -42,8 +43,10 @@ async function openTown(t) {
       querySelector: element, querySelectorAll:()=>[],
       append(...items){for(const x of items)this.children.push(...(x.key==='fragment'?x.children:[x]));},
       replaceChildren(...items){this.children=[];this.append(...items);},
-      showModal(){this.open=true;},close(){this.open=false;},
+      showModal(){this.opener=doc.activeElement;this.open=true;},
+      close(){this.open=false;this.opener?.focus();},
       focus() { doc.activeElement=this; },
+      select() { this.focus(); },
       setAttribute(attr,value){this[attr]=value;},
       addEventListener(type, fn){this[type]=fn;},
       getBoundingClientRect:()=>({width:element('canvas').width,height:272,top:0,left:0}),
@@ -59,6 +62,11 @@ async function openTown(t) {
   }
   let frame, poll, ms = 0, response = {state:'missing'};
   const win = {
+    localStorage: {
+      getItem: key => saved.get(key) ?? null,
+      setItem: (key,value) => saved.set(key,value),
+      removeItem: key => saved.delete(key)
+    },
     addEventListener(type, fn) { this[type] = fn; },
     setTimeout(fn) { poll = fn; },
     clearTimeout() {}
@@ -73,7 +81,7 @@ async function openTown(t) {
     if (!response) throw new Error('disconnected');
     return {ok:true, json: async () => response};
   });
-  await import('../public/town.js');
+  await import('../public/town.js?test=' + ++instance);
   const run = frames => { for (let i=0; i<frames; i++) frame(ms += 100); };
   const send = async data => {
     response = data;
@@ -103,7 +111,7 @@ test('multiple houses, independent characters, ticket lifecycle and reconnection
     assert.equal(talk.hidden,false);
     assert.equal(paw.hidden,false);
   };
-  const resident=(id,state='working')=>({key:'t'+id,number:id,state,tools:2,turn:1,
+  const resident=(id,state='working')=>({key:'t'+id,number:id,aliasKey:'stable-'+id,state,tools:2,turn:1,
     startedAt:1000*id,recent:[],endedAt:state==='completed'?id*1000+700:null});
   const projects=[
     {key:'p1',name:'松林',tasks:[resident(1),resident(2,'completed')]},
@@ -121,7 +129,7 @@ test('multiple houses, independent characters, ticket lifecycle and reconnection
   assert.equal(el('.page').textContent,'1 / 2');
   hud.click();
   assert.equal(book.open,true);
-  const inBook=()=>entries.children.filter(e=>e.key==='button');
+  const inBook=()=>entries.children.filter(e=>e.className==='entry').map(e=>e.children[0]);
   assert.equal(inBook().length,5);
   const original=inBook()[0];
   projects[0].tasks[0].state='tool';
@@ -218,4 +226,124 @@ test('multiple houses, independent characters, ticket lifecycle and reconnection
   await set('working',5);
   assert.equal(el('#state').textContent,'1 进行中');
   assert.equal(command.hidden,true);
+});
+
+const taskFor = (n, aliasKey) => ({
+  key:'t'+n, number:n, aliasKey, state:'completed', turn:1, tools:2, startedAt:1000, endedAt:2000,
+  recent:[{turn:1,state:'completed',at:2000,duration:1000,tools:2}]
+});
+const townWith = (...tasks) => ({key:'t1',projects:[{key:'p1', name:'松林', tasks}]});
+
+test('aliases update the book, house, mailbox and dialogue without changing the ticket', async t => {
+  const saved = new Map();
+  const {el,send,run,key} = await openTown(t,saved);
+  const data = townWith(taskFor(1,'first'),taskFor(2,'second'));
+  const entries = () => el('.entries').children.filter(e=>e.className==='entry');
+  const title = i => entries()[i].children[0].children[1].children[0];
+  const input = el('input'), editor = el('#alias-editor');
+  await send(data);
+  el('#signal').click();
+  entries()[1].children[1].click();
+  assert.equal(editor.open,true);
+  assert.equal(el('.alias-task').textContent,'松林 · 任务 02');
+  input.value = '  修复\u202e地图 🌱  ';
+  input.input();
+  await send(data);
+  assert.equal(input.value,'  修复\u202e地图 🌱  ');
+  el('form').submit({preventDefault(){}});
+  assert.equal(editor.open,false);
+  assert.equal(el('#book').open,true);
+  assert.equal(saved.size,1);
+  assert.equal(title(0).textContent,'任务 01');
+  assert.equal(title(1).textContent,'修复地图 🌱');
+  assert.equal(title(1).children[0].textContent,'任务 02');
+  entries()[1].children[0].click();
+  assert.match(el('.speaker').textContent,/松林 · 修复地图 🌱 · 任务 02/);
+  assert.equal(el('.rename').textContent,'修改别名');
+  el('.rename').click();
+  assert.equal(input.value,'修复地图 🌱');
+  input.value = '<重绘>';
+  key('Escape');
+  assert.equal(el('.talk').hidden,false);
+  el('.cancel-alias').click();
+  el('.rename').click();
+  assert.equal(input.value,'修复地图 🌱');
+  input.value = '<重绘>';
+  el('form').submit({preventDefault(){}});
+  assert.match(el('.speaker').textContent,/<重绘> · 任务 02/);
+  assert.equal(el('.ticket').hidden,false);
+  el('.ticket').click();
+  run(30);
+  assert.equal(el('.paw').hidden,false);
+  assert.match(el('.speaker').textContent,/<重绘> · 任务 02 · 检票员/);
+  el('.mail').click();
+  const recent = el('.entries').children;
+  assert.equal(recent[1].children[1].children[0].textContent,'松林 · <重绘>');
+  assert.equal(recent[1].children.length,3);
+  el('.close-book').click();
+  el('.nameplates').children[0].click();
+  assert.equal(title(1).textContent,'<重绘>');
+  entries()[1].children[1].click();
+  el('.reset-alias').click();
+  assert.equal(title(1).textContent,'任务 02');
+  assert.equal(saved.size,0);
+});
+
+test('alias editing targets the original conversation even when the server reuses a key', async t => {
+  const saved = new Map([['agenttown.alias.v1.first','修桥']]);
+  const {el,send,win} = await openTown(t,saved);
+  const entries = () => el('.entries').children.filter(e=>e.className==='entry');
+  const title = i => entries()[i].children[0].children[1].children[0].textContent;
+  await send(townWith(taskFor(1,'first')));
+  el('#signal').click();
+  assert.equal(title(0),'修桥');
+  entries()[0].children[1].click();
+  el('input').value = '造船';
+  await send(null);
+  await send(townWith(taskFor(1,'second'),taskFor(2,'first')));
+  el('form').submit({preventDefault(){}});
+  assert.equal(title(0),'任务 01');
+  assert.equal(title(1),'造船');
+  const key = 'agenttown.alias.v1.second';
+  saved.set(key,'造船');
+  win.storage({key});
+  assert.equal(title(0),'造船');
+  assert.equal(title(1),'造船');
+  entries()[0].children[1].click();
+  el('input').value = '  ';
+  el('form').submit({preventDefault(){}});
+  assert.equal(title(0),'任务 01');
+  assert.equal(title(1),'造船');
+  saved.clear();
+  win.storage({key:null});
+  assert.equal(title(1),'任务 02');
+});
+
+test('alias validation and storage failures preserve the draft and existing name', async t => {
+  const saved = new Map([['agenttown.alias.v1.first','修桥']]);
+  const {el,send,win} = await openTown(t,saved);
+  const data = townWith(taskFor(1,'first'));
+  await send(data);
+  el('.nameplates').children[0].click();
+  el('.entries').children[0].children[0].click();
+  el('.rename').click();
+  const input = el('input'), submit = () => el('form').submit({preventDefault(){}});
+  input.value = '🌱'.repeat(21);
+  submit();
+  assert.equal(el('#alias-editor').open,true);
+  assert.match(el('.alias-error').textContent,/20/);
+  input.value = '🌱'.repeat(20);
+  input.input();
+  assert.equal(el('.alias-error').textContent,'');
+  Object.defineProperty(win,'localStorage',{get(){throw new Error('disabled');}});
+  submit();
+  assert.match(el('.alias-error').textContent,/保存失败/);
+  assert.equal(el('#alias-editor').open,true);
+  assert.equal(input.value,'🌱'.repeat(20));
+  assert.equal(saved.get('agenttown.alias.v1.first'),'修桥');
+  el('.cancel-alias').click();
+  await send(data);
+  assert.match(el('.speaker').textContent,/修桥/);
+  win.storage({key:null});
+  assert.match(el('.speaker').textContent,/松林 · 任务 01/);
 });

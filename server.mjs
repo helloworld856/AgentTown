@@ -14,6 +14,8 @@ const assets = new Map([
   ['/town.js', ['town.js', 'text/javascript; charset=utf-8']],
   ['/codex.js', ['codex.js', 'text/javascript; charset=utf-8']],
   ['/neighborhood.js', ['neighborhood.js', 'text/javascript; charset=utf-8']],
+  ['/aliases.js', ['aliases.js', 'text/javascript; charset=utf-8']],
+  ['/pencil.svg', ['pencil.svg', 'image/svg+xml']],
   ['/leaf.svg', ['leaf.svg', 'image/svg+xml']]
 ]);
 

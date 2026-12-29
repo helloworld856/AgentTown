@@ -14,7 +14,7 @@ export class Neighborhood {
   get visible() { return this.houses.slice(this.page * this.capacity, (this.page + 1) * this.capacity); }
   get current() { return this.members.get(this.selected); }
 
-  update(data, capacity) {
+  update(data, capacity, aliasFor = () => '') {
     const previous = this.visible[0]?.key;
     const order = new Map(this.houses.map((p,i) => [p.key,i]));
     const members = new Map();
@@ -22,9 +22,11 @@ export class Neighborhood {
       const residents = tasks.map(task => {
         const view = presentation(task);
         const title = '任务 ' + numbered(task.number);
-        view.bot.name = name + ' · ' + title + ' · 第 ' + task.turn + ' 轮';
-        view.fox.name = name + ' · ' + title + ' · 检票员';
-        const resident = {...task, title, view, house:key, project:name};
+        const alias = aliasFor(task.aliasKey);
+        const label = alias ? alias + ' · ' + title : title;
+        view.bot.name = name + ' · ' + label + ' · 第 ' + task.turn + ' 轮';
+        view.fox.name = name + ' · ' + label + ' · 检票员';
+        const resident = {...task, title, alias, view, house:key, project:name};
         members.set(task.key,resident);
         return resident;
       });
@@ -84,7 +86,7 @@ const node = (type, style, text) => {
 
 // Reuse real robot artwork for the door directory. Long lists scroll inside
 // the book, so every resident remains reachable even when the yard is full.
-export function directory(town, dialog, portrait, choose) {
+export function directory(town, dialog, portrait, choose, editAlias) {
   let mode = '', signature = '';
   const fields = new Map();
   const title = dialog.querySelector('h2');
@@ -102,7 +104,7 @@ export function directory(town, dialog, portrait, choose) {
     if (title.textContent !== heading) title.textContent = heading;
     const key = JSON.stringify([mode, town.members.size ? null : data.state, data.partial, data.indexing,
       houses.map(h => [h.key, h.name, h.residents.map(r =>
-        [r.key, r.turn, r.startedAt, mail ? r.endedAt : null])])]);
+        [r.key, r.aliasKey, r.alias, r.turn, r.startedAt, mail ? r.endedAt : null])])]);
     if (key === signature) {
       for (const [id, {timer,label}] of fields) {
         const view = town.members.get(id).view;
@@ -117,7 +119,7 @@ export function directory(town, dialog, portrait, choose) {
     signature = key;
     fields.clear();
     const scroll = content.scrollTop;
-    const focus = document.activeElement?.dataset.task;
+    const focus = document.activeElement?.dataset;
     const rows = document.createDocumentFragment();
     const addTask = (r, recent) => {
       const row = node(recent?'div':'button','resident');
@@ -130,9 +132,10 @@ export function directory(town, dialog, portrait, choose) {
         (date.getMonth()+1) + '月' + date.getDate() + '日 ';
       const at = when + date.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
       const count = recent?.turn ?? r.turn;
-      const main = (recent ? r.project + ' · ' : '') + r.title;
+      const main = node('strong','',(recent ? r.project + ' · ' : '') + (r.alias || r.title));
+      if (r.alias) main.append(node('span','task-number',r.title));
       const sub = '第 ' + count + ' 轮 · ' + at + (recent?' 结束':' 开始');
-      description.append(node('strong','',main),node('small','',sub));
+      description.append(main,node('small','',sub));
       const status = node('span','result');
       const label = node('b','',state.label);
       label.dataset.tone = state.tone;
@@ -148,7 +151,21 @@ export function directory(town, dialog, portrait, choose) {
       }
       status.append(label,timer);
       row.append(pic,description,status);
-      rows.append(row);
+      if (recent || !r.aliasKey) {
+        rows.append(row);
+        return;
+      }
+      const entry = node('div','entry');
+      const pencil = node('button','edit-alias');
+      pencil.type = 'button';
+      pencil.dataset.edit = r.key;
+      pencil.title = r.alias ? '修改别名' : '设置别名';
+      pencil.setAttribute('aria-label', r.project + ' · ' + r.title + ' · ' + pencil.title);
+      pencil.setAttribute('aria-haspopup','dialog');
+      pencil.setAttribute('aria-controls','alias-editor');
+      pencil.addEventListener('click', () => editAlias(town.members.get(r.key)));
+      entry.append(row,pencil);
+      rows.append(entry);
     };
     if (data.partial || data.indexing)
       rows.append(node('p','empty',data.partial?'部分会话暂时无法读取，正在重试。':'正在读取其余会话。'));
@@ -168,7 +185,10 @@ export function directory(town, dialog, portrait, choose) {
     }
     content.replaceChildren(rows);
     content.scrollTop = scroll;
-    if (focus) (content.querySelector('button[data-task="'+focus+'"]') || close).focus({preventScroll:true});
+    if (focus?.task || focus?.edit) {
+      const attr = focus.edit ? 'edit' : 'task';
+      (content.querySelector('button[data-'+attr+'="'+focus[attr]+'"]') || close).focus({preventScroll:true});
+    }
   }
   function open(id,data) {
     mode = id;

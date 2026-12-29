@@ -89,6 +89,7 @@ body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-it
 }
 #leafpost .replies button{background:var(--tint);border:2px solid var(--border-rpg);border-radius:6px;box-shadow:0 2px 0 var(--border-rpg)}
 #leafpost .replies button.yellow{background:var(--accent-rpg)}
+#leafpost .replies .rename::before{content:"";width:16px;height:16px;background:url(/pencil.svg) center/contain no-repeat}
 #leafpost .replies button:hover,#leafpost .command:hover{filter:brightness(1.05)}
 #leafpost .replies button:active{transform:translateY(2px);box-shadow:none}
 #leafpost .replies svg{width:16px;height:16px;fill:currentColor}
@@ -106,6 +107,8 @@ body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-it
   #leafpost .replies button svg{display:none}
   #leafpost .command{bottom:9px;right:9px;font-size:13px;padding:8px 12px}
   #leafpost .talk .leave svg{display:block}
+  #leafpost .talk:has(.rename:not([hidden])){flex-direction:column;align-items:stretch;gap:8px}
+  #leafpost .talk:has(.rename:not([hidden])) .replies{justify-content:flex-end}
 }
 @container(max-width:390px){
   #leafpost .game{border-radius:9px}
@@ -142,25 +145,29 @@ body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-it
 }
 #leafpost .streets button:hover,#book .close-book:hover{background:#e5f3d5}
 #leafpost .speaker{overflow-wrap:anywhere;max-height:3em;overflow:auto}
-#book{
+#book,#alias-editor{
   width:min(440px,calc(100vw - 24px));max-height:88svh;
   border:3px solid #23453e;color:var(--ink);background:#fffae7;
   border-radius:14px;padding:0;box-shadow:0 5px #172f2ebb,0 16px 60px #132c2955;
   overflow:hidden
 }
 #book[open]{display:flex;flex-direction:column}
-#book::backdrop{background:#15312970}
+#book::backdrop,#alias-editor::backdrop{background:#15312970}
 #book h2,#book h3{overflow-wrap:anywhere;margin:0}
 #book .book-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 16px;background:#e1eed0;border-bottom:2px solid #bed1a6}
 #book h2{font-size:17px;line-height:1.4;max-height:4.2em;overflow:auto}
 #book .entries{padding:4px 12px 10px;overflow:auto;overscroll-behavior:contain}
 #book h3{font-size:14px;color:#38654f;margin:12px 5px 4px}
-#book .resident{display:flex;align-items:center;gap:12px;color:inherit;text-align:left;width:100%;padding:10px 8px;margin:0;border:0;border-top:1px solid #dee3cc;background:transparent;line-height:1.45}
-#book .resident:first-child{border:0}
+#book .entry{display:flex;align-items:center;gap:4px}
+#book .resident{display:flex;align-items:center;gap:12px;color:inherit;text-align:left;width:100%;min-width:0;padding:10px 8px;margin:0;border:0;background:transparent;line-height:1.45}
+#book .entries > :is(.entry,.resident):not(:first-child){border-top:1px solid #dee3cc}
 #book button.resident:hover,#book button.resident:focus-visible{background:#edf4d8;border-radius:6px}
-#book canvas.portrait{width:33px;height:44px;flex-shrink:0}
+#book .edit-alias{flex:none;width:36px;height:36px;border:0;border-radius:7px;background:transparent url(/pencil.svg) center/18px no-repeat}
+#book .edit-alias:hover,#book .edit-alias:focus-visible{background-color:#f8e6b5}
+#book canvas.portrait,#alias-editor canvas.portrait{width:33px;height:44px;flex-shrink:0}
 #book .identity{min-width:0;flex:1;display:grid;gap:3px}
 #book .identity strong{font-size:14px;overflow-wrap:anywhere}
+#book .task-number{display:inline-block;font-size:11px;font-weight:500;margin-left:6px;padding:0 4px;color:var(--secondary);background:#e9edd7;border-radius:4px;white-space:nowrap}
 #book .identity small,#book time{font-size:12px;color:var(--secondary);font-variant-numeric:tabular-nums}
 #book .result{display:grid;gap:3px;text-align:right;flex:none}
 #book .result b{font-size:13px}
@@ -168,6 +175,33 @@ body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-it
 #book [data-tone="success"]{color:#397933}
 #book [data-tone="warn"]{color:#ac471e}
 #book .empty{line-height:1.7;margin:18px 8px;font-size:14px}
+#alias-editor{width:min(364px,calc(100vw - 24px));overflow:auto}
+#alias-editor .alias-head{display:flex;align-items:center;gap:12px;padding:12px 18px;background:#e1eed0;border-bottom:2px solid #bed1a6}
+#alias-editor h2{margin:0 0 3px;font-size:17px}
+#alias-editor .alias-task{font-size:13px;color:#38654f;overflow-wrap:anywhere}
+#alias-editor .alias-field{display:flex;gap:6px;align-items:center;padding:0 11px;margin:18px 18px 8px;border:2px solid #a9be9f;border-radius:8px;background:#fffef7}
+#alias-editor .alias-field:focus-within{border-color:#287861;box-shadow:0 0 0 3px #dfedd2}
+#alias-editor input{flex:1;min-width:0;background:transparent;font:inherit;font-size:16px;color:inherit;border:0;outline:none;padding:10px 0}
+#alias-editor .alias-count{font-size:12px;color:var(--secondary);font-variant-numeric:tabular-nums}
+#alias-editor p{margin:6px 18px;font-size:13px;line-height:1.5;color:var(--secondary)}
+#alias-editor .alias-error,#alias-editor input[aria-invalid="true"] + span{color:#ac471e}
+#alias-editor .alias-error:empty{display:none}
+#alias-editor .alias-actions{display:flex;gap:10px;margin:18px}
+#alias-editor button{font-size:14px;font-weight:600;min-height:38px;white-space:nowrap;padding:6px 16px;background:#e1eed0;border:2px solid var(--ink);border-radius:7px;box-shadow:0 2px var(--ink)}
+#alias-editor .cancel-alias{margin-left:auto}
+#alias-editor .save-alias{background:#f9cb67}
+#alias-editor .reset-alias{padding:6px 0;background:transparent;border:0;box-shadow:none;color:#38654f}
+#alias-editor button:hover{filter:brightness(1.05)}
+#alias-editor .reset-alias:hover{text-decoration:underline}
+@media(max-width:420px){
+  #book .entries{padding:4px 7px 8px}
+  #book .resident{gap:7px;padding:9px 3px}
+  #book .entry{gap:0}
+  #book .edit-alias{width:32px}
+  #book canvas.portrait{width:27px;height:36px}
+  #alias-editor .alias-actions{gap:7px}
+  #alias-editor button{padding:6px 12px}
+}
 @container(max-width:540px){
   #leafpost .nameplate{max-width:36%;padding:3px 5px 4px 7px;gap:4px;font-size:12px}
   #leafpost .nameplate b{padding:2px 4px}
